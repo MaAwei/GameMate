@@ -15,7 +15,7 @@ if not exist "dist" mkdir "dist"
   /win32icon:"GameMate.ico" ^
   /out:"dist\GameMate.exe" ^
   /r:System.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll ^
-  src\Native.cs src\Audio.cs src\Config.cs src\Ui.cs src\WidgetForm.cs src\SettingsForm.cs ^
+  src\Native.cs src\Audio.cs src\Config.cs src\Ui.cs src\TrayFold.cs src\WidgetForm.cs src\SettingsForm.cs ^
   src\Modules\IGameMateModule.cs src\Modules\ModuleRegistry.cs src\Modules\WinGuard.cs ^
   src\Program.cs
 

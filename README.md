@@ -22,6 +22,7 @@ GameMate\
     ├── Audio.cs / Native.cs     音频设备枚举与切换（Core Audio）
     ├── Config.cs                配置读写、开机自启
     ├── Ui.cs                    绘制、托盘图标、提示条
+    ├── TrayFold.cs              把自己托盘的图标固定收进折叠栏（^）
     ├── SettingsForm.cs          设置窗口
     └── Modules\
         ├── IGameMateModule.cs   模块接口
@@ -32,6 +33,8 @@ GameMate\
 ## 使用
 
 双击 `dist\GameMate.exe`。托盘图标 + 桌面悬浮小条。
+
+- **托盘图标**：默认收在任务栏折叠栏（`^`）里，不占任务栏；`^` → 右键即可操作。资源管理器若把它翻回任务栏，程序会在 2 秒内自动收回去。
 
 - **悬浮小条**：点一下切音频输出，可拖动、可贴边自动隐藏
 - **托盘右键**：

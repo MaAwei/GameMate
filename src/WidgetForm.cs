@@ -84,6 +84,9 @@ namespace GameMate
             _tray.Visible = true;
             _tray.MouseDoubleClick += delegate { ToggleWidget(); };
 
+            // 先把历史条目压回折叠栏：开机时资源管理器登记图标会读这里的状态
+            TrayFold.EnsureFolded();
+
             _poll = new Timer();
             _poll.Interval = 2000;
             _poll.Tick += delegate { PollDefaultDevice(); };
@@ -353,12 +356,14 @@ namespace GameMate
         {
             if (!IsHandleCreated) return;
 
+            // 托盘图标保持收在折叠栏里（资源管理器会周期性把它改回任务栏）
+            TrayFold.EnsureFolded();
+
             if (!_startupNotified)
             {
                 _startupNotified = true;
                 try { _tray.ShowBalloonTip(3000, "GameMate", "已启动：游戏时自动屏蔽 Win 键", ToolTipIcon.Info); }
                 catch { }
-                EnsureTrayPromoted();
             }
 
             string id = Audio.GetDefaultDeviceId();
@@ -396,36 +401,6 @@ namespace GameMate
             if (_lastHighlight) text = "GameMate - 屏蔽 Win 键中";
             if (text.Length > 62) text = text.Substring(0, 62);
             _tray.Text = text;
-        }
-
-        /// <summary>
-        /// 把自己在托盘里"钉住"（IsPromoted=1），否则 Windows 会把新图标收进 ^ 溢出区。
-        /// </summary>
-        static void EnsureTrayPromoted()
-        {
-            try
-            {
-                string exe = Application.ExecutablePath;
-                using (var root = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(
-                    @"Control Panel\NotifyIconSettings", true))
-                {
-                    if (root == null) return;
-                    foreach (string name in root.GetSubKeyNames())
-                    {
-                        using (var k = root.OpenSubKey(name, true))
-                        {
-                            if (k == null) continue;
-                            string path = k.GetValue("ExecutablePath") as string;
-                            if (string.IsNullOrEmpty(path)) continue;
-                            if (path.IndexOf(exe, StringComparison.OrdinalIgnoreCase) < 0) continue;
-                            object cur = k.GetValue("IsPromoted");
-                            if (cur == null || Convert.ToInt32(cur) != 1)
-                                k.SetValue("IsPromoted", 1, Microsoft.Win32.RegistryValueKind.DWord);
-                        }
-                    }
-                }
-            }
-            catch { }
         }
 
         protected override void OnPaint(PaintEventArgs e)
