@@ -1,4 +1,4 @@
-﻿@echo off
+@echo off
 setlocal
 cd /d "%~dp0"
 
@@ -16,7 +16,7 @@ if not exist "dist" mkdir "dist"
   /out:"dist\GameMate.exe" ^
   /r:System.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll ^
   src\Native.cs src\Audio.cs src\Config.cs src\Ui.cs src\TrayFold.cs src\WidgetForm.cs src\SettingsForm.cs ^
-  src\Modules\IGameMateModule.cs src\Modules\ModuleRegistry.cs src\Modules\WinGuard.cs ^
+  src\Modules\IGameMateModule.cs src\Modules\ModuleRegistry.cs src\Modules\WinGuard.cs src\Modules\ImeGuard.cs ^
   src\Program.cs
 
 if errorlevel 1 (

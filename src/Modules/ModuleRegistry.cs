@@ -16,6 +16,7 @@ namespace GameMate
             //  模块注册区：一行一个
             // ─────────────────────────────────────────────
             modules.Add(new WinGuard(cfg));
+            modules.Add(new ImeGuard(cfg));
             // modules.Add(new YourNewModule(cfg));   ← 以后加在这里
             // ─────────────────────────────────────────────
 
