@@ -12,6 +12,16 @@ namespace GameMate
         const int WM_HOTKEY = 0x0312;
         const uint MOD_NOREPEAT = 0x4000;
 
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                CreateParams cp = base.CreateParams;
+                cp.ExStyle |= 0x00000080;   // WS_EX_TOOLWINDOW：不出现在 Alt+Tab 后台任务列表
+                return cp;
+            }
+        }
+
         readonly Config _cfg;
         readonly Timer _poll;
         readonly NotifyIcon _tray;

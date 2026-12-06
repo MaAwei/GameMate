@@ -15,6 +15,16 @@ namespace GameMate
         readonly Font _smallFont;
         readonly Font _monoFont;
 
+        protected override CreateParams CreateParams
+        {
+            get
+            {
+                CreateParams cp = base.CreateParams;
+                cp.ExStyle |= 0x00000080;   // WS_EX_TOOLWINDOW：不出现在 Alt+Tab 后台任务列表
+                return cp;
+            }
+        }
+
         readonly ComboBox[] _combos = new ComboBox[3];
         readonly List<string>[] _comboIds = new List<string>[3];
         readonly List<string>[] _comboNames = new List<string>[3];
