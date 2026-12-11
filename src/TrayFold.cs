@@ -4,7 +4,7 @@ using Microsoft.Win32;
 namespace GameMate
 {
     /// <summary>
-    /// 把 GameMate 自己的托盘图标收进"折叠栏"（任务栏右下角的 ^ 里），不占任务栏。
+    /// 控制托盘图标显示在任务栏还是收进"折叠栏"（任务栏右下角的 ^ 里）。
     ///
     /// Windows 11 没有"默认全部折叠"的开关，每个图标的状态存在
     ///   HKCU\Control Panel\NotifyIconSettings\&lt;id&gt;\IsPromoted
@@ -16,9 +16,10 @@ namespace GameMate
     {
         const string Root = @"Control Panel\NotifyIconSettings";
 
-        /// <summary>把本程序的所有托盘条目（包含旧路径遗留的）都设为折叠。</summary>
-        public static void EnsureFolded()
+        /// <summary>按配置校正：true = 常驻任务栏，false = 收进折叠栏。</summary>
+        public static void EnsureState(bool promoted)
         {
+            int want = promoted ? 1 : 0;
             try
             {
                 string exe = System.Windows.Forms.Application.ExecutablePath;
@@ -36,14 +37,20 @@ namespace GameMate
                             if (string.IsNullOrEmpty(path) || !IsSameExe(path, exe)) continue;
 
                             object current = key.GetValue("IsPromoted");
-                            if (current != null && Convert.ToInt32(current) == 0) continue;
+                            if (current != null && Convert.ToInt32(current) == want) continue;
 
-                            key.SetValue("IsPromoted", 0, RegistryValueKind.DWord);
+                            key.SetValue("IsPromoted", want, RegistryValueKind.DWord);
                         }
                     }
                 }
             }
             catch { }
+        }
+
+        /// <summary>把本程序的所有托盘条目（包含旧路径遗留的）都设为折叠。</summary>
+        public static void EnsureFolded()
+        {
+            EnsureState(false);
         }
 
         static bool IsSameExe(string path, string exe)

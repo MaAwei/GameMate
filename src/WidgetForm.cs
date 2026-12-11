@@ -94,8 +94,8 @@ namespace GameMate
             _tray.Visible = true;
             _tray.MouseDoubleClick += delegate { ToggleWidget(); };
 
-            // 先把历史条目压回折叠栏：开机时资源管理器登记图标会读这里的状态
-            TrayFold.EnsureFolded();
+            // 托盘图标按配置常驻任务栏或收进折叠栏（开机时资源管理器登记图标会读这里的状态）
+            TrayFold.EnsureState(_cfg.GetBool("TrayPromoted", false));
 
             _poll = new Timer();
             _poll.Interval = 2000;
@@ -366,8 +366,8 @@ namespace GameMate
         {
             if (!IsHandleCreated) return;
 
-            // 托盘图标保持收在折叠栏里（资源管理器会周期性把它改回任务栏）
-            TrayFold.EnsureFolded();
+            // 托盘图标保持按配置校正（资源管理器会周期性把它改回任务栏）
+            TrayFold.EnsureState(_cfg.GetBool("TrayPromoted", false));
 
             if (!_startupNotified)
             {
@@ -708,6 +708,17 @@ namespace GameMate
                 }
             };
             _menu.Items.Add(edgeItem);
+
+            var trayItem = new ToolStripMenuItem("托盘图标常驻任务栏");
+            trayItem.Checked = _cfg.GetBool("TrayPromoted", false);
+            trayItem.Click += delegate
+            {
+                bool on = !_cfg.GetBool("TrayPromoted", false);
+                _cfg.Set("TrayPromoted", on ? "1" : "0");
+                _cfg.Save();
+                TrayFold.EnsureState(on);
+            };
+            _menu.Items.Add(trayItem);
 
             _menu.Items.Add("设置…", null, delegate { OpenSettings(); });
             if (Visible)
