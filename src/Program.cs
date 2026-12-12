@@ -40,7 +40,12 @@ namespace GameMate
             bool createdNew;
             using (var mutex = new Mutex(true, "GameMate_SingleInstance", out createdNew))
             {
-                if (!createdNew) return;
+                if (!createdNew)
+                {
+                    // 已经在运行：通知主实例把托盘图标/悬浮小条唤回来，然后退出
+                    SignalReshow();
+                    return;
+                }
 
                 Application.EnableVisualStyles();
                 Application.SetCompatibleTextRenderingDefault(false);
@@ -58,6 +63,19 @@ namespace GameMate
 
                 Application.Run(new WidgetForm(cfg));
             }
+        }
+
+        static void SignalReshow()
+        {
+            try
+            {
+                bool createdNew;
+                using (var evt = new EventWaitHandle(false, EventResetMode.AutoReset, "GameMate_ReshowTray", out createdNew))
+                {
+                    evt.Set();
+                }
+            }
+            catch { }
         }
 
         static void OpenSettingsOnly()

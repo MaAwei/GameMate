@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Text;
+using System.Threading;
+using Timer = System.Windows.Forms.Timer;
 using System.Windows.Forms;
 
 namespace GameMate
@@ -42,6 +44,9 @@ namespace GameMate
         bool _exiting;
         Point _downScreen;
         Point _formLocation;
+
+        uint _taskbarCreatedMsg;          // explorer 重启广播，用于自动找回托盘图标
+        EventWaitHandle _reshowSignal;    // 桌面快捷方式二次点击 → 唤回图标/小条
 
         readonly Timer _hideTimer;
         Timer _anim;
@@ -107,6 +112,45 @@ namespace GameMate
             {
                 try { module.Start(); } catch { }
             }
+
+            // 监听 explorer 重启广播 + 二次启动信号，自动找回托盘图标
+            _taskbarCreatedMsg = Native.RegisterWindowMessage("TaskbarCreated");
+            try
+            {
+                bool createdSignal;
+                _reshowSignal = new EventWaitHandle(false, EventResetMode.AutoReset, "GameMate_ReshowTray", out createdSignal);
+                Thread reshowWatcher = new Thread(ReshowWatcher);
+                reshowWatcher.IsBackground = true;
+                reshowWatcher.Start();
+            }
+            catch { }
+        }
+
+        /// <summary>等待其他实例发来的"重新显示托盘图标"信号（桌面快捷方式二次点击）。</summary>
+        void ReshowWatcher()
+        {
+            while (true)
+            {
+                try { _reshowSignal.WaitOne(); }
+                catch { return; }
+
+                if (IsDisposed) return;
+                try { BeginInvoke(new MethodInvoker(delegate { ReShowTray(true); })); }
+                catch { return; }
+            }
+        }
+
+        /// <summary>重新注册托盘图标（explorer 重启或图标丢失后调用）。</summary>
+        void ReShowTray(bool showWidget)
+        {
+            try
+            {
+                _tray.Visible = false;
+                _tray.Visible = true;
+                TrayFold.EnsureState(_cfg.GetBool("TrayPromoted", false));
+                if (showWidget) ShowWidget();
+            }
+            catch { }
         }
 
         protected override void OnHandleCreated(EventArgs e)
@@ -482,6 +526,18 @@ namespace GameMate
             // 桌面状态下预创建提示窗，之后切换时复用，避免全屏游戏中新建窗口导致游戏被挤回桌面
             ToastForm.Prewarm(_scale);
             ToastForm.SetBaseOpacity(_cfg.GetOpacity());
+
+            // 开机时 explorer 可能还没准备好接收托盘图标：前 30 秒内重试 3 次注册
+            int trayRetries = 0;
+            var trayRetry = new Timer();
+            trayRetry.Interval = 5000;
+            trayRetry.Tick += delegate
+            {
+                trayRetries++;
+                if (trayRetries >= 3) { trayRetry.Stop(); trayRetry.Dispose(); }
+                ReShowTray(false);
+            };
+            trayRetry.Start();
 
             // 启动几秒后回收一次工作集，降低后台常驻内存
             var trim = new Timer();
@@ -920,6 +976,12 @@ namespace GameMate
 
         protected override void WndProc(ref Message m)
         {
+            // explorer 重启会广播 TaskbarCreated：托盘图标全部失效，需要重新注册
+            if (_taskbarCreatedMsg != 0 && m.Msg == (int)_taskbarCreatedMsg)
+            {
+                ReShowTray(false);
+            }
+
             if (m.Msg == WM_HOTKEY)
             {
                 int id = m.WParam.ToInt32();
