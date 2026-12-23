@@ -60,54 +60,80 @@ namespace GameMate
             }
         }
 
+        /// <summary>
+        /// 托盘图标 —— 与应用图标（GameMate.ico / make_icon.ps1）同一套画法：
+        /// 深色渐变圆角方块 + 白色手柄 + 青色声波。
+        /// blocking=true 时在右下角加一个橙色圆点角标，保持"屏蔽中"一眼可见。
+        /// </summary>
         public static void DrawGamepadIcon(Graphics g, int s, bool blocking)
         {
             g.SmoothingMode = SmoothingMode.AntiAlias;
             g.Clear(Color.Transparent);
 
-            float radF = 0.22f, rad2F = 0.19f, armF = 0.115f, thF = 0.046f;
-            if (s <= 24) { radF = 0.26f; rad2F = 0.20f; armF = 0.15f; thF = 0.062f; }
-
-            // 背景圆角方块
-            float pad = s * 0.02f;
-            var rect = new RectangleF(pad, pad, s - pad * 2, s - pad * 2);
-            using (var path = RoundRect(rect, s * radF))
+            // 背景圆角方块（与应用图标同几何、同配色）
+            float bx = s * 0.035f, by = s * 0.035f;
+            float bw = s * 0.93f, bh = s * 0.93f;
+            float rad = s * 0.21f;
+            var rect = new RectangleF(bx, by, bw, bh);
+            using (var path = RoundRect(rect, rad))
+            using (var grad = new LinearGradientBrush(rect,
+                Color.FromArgb(255, 46, 54, 72), Color.FromArgb(255, 17, 21, 29), 90f))
             {
-                Color c1 = blocking ? Color.FromArgb(255, 255, 168, 56) : Color.FromArgb(255, 88, 154, 255);
-                Color c2 = blocking ? Color.FromArgb(255, 214, 88, 12) : Color.FromArgb(255, 26, 82, 210);
-                using (var grad = new LinearGradientBrush(rect, c1, c2, 90f))
-                    g.FillPath(grad, path);
+                g.FillPath(grad, path);
             }
 
             // 白色手柄
-            float cy = s * 0.53f;
-            float rad2 = s * rad2F;
-            float lx = s * 0.235f;
-            float rx = s * 0.765f;
-            using (var white = new SolidBrush(Color.White))
+            using (var brush = new SolidBrush(Color.FromArgb(255, 240, 244, 250)))
             {
-                g.FillEllipse(white, lx - rad2, cy - rad2, rad2 * 2, rad2 * 2);
-                g.FillEllipse(white, rx - rad2, cy - rad2, rad2 * 2, rad2 * 2);
-                g.FillRectangle(white, lx, cy - s * 0.155f, rx - lx, s * 0.31f);
+                float cy = s * 0.56f;
+                float r1 = s * 0.155f;
+                float lx = s * 0.185f, rx = s * 0.815f;
+                g.FillEllipse(brush, lx - r1, cy - r1, r1 * 2, r1 * 2);
+                g.FillEllipse(brush, rx - r1, cy - r1, r1 * 2, r1 * 2);
+                g.FillRectangle(brush, lx, cy - s * 0.125f, s * 0.63f, s * 0.25f);
             }
 
             // 十字键 + 按键（用背景色挖空）
-            using (var hole = new SolidBrush(blocking
-                ? Color.FromArgb(255, 200, 90, 10)
-                : Color.FromArgb(255, 40, 96, 220)))
+            using (var hole = new SolidBrush(Color.FromArgb(255, 24, 29, 39)))
             {
-                float dx = s * 0.325f;
-                float arm = s * armF;
-                float th = s * thF;
-                g.FillRectangle(hole, dx - arm, cy - th, arm * 2, th * 2);
-                g.FillRectangle(hole, dx - th, cy - arm, th * 2, arm * 2);
+                float dx = s * 0.305f, dy = s * 0.56f;
+                float arm = s * 0.080f, th = s * 0.028f;
+                if (s <= 24) { arm = s * 0.105f; th = s * 0.040f; }
+                g.FillRectangle(hole, dx - arm, dy - th, arm * 2, th * 2);
+                g.FillRectangle(hole, dx - th, dy - arm, th * 2, arm * 2);
 
                 if (s > 24)
                 {
-                    float br = s * 0.042f;
-                    g.FillEllipse(hole, s * 0.70f - br, cy - s * 0.085f - br, br * 2, br * 2);
-                    g.FillEllipse(hole, s * 0.79f - br, cy + s * 0.055f - br, br * 2, br * 2);
+                    float br = s * 0.028f;
+                    g.FillEllipse(hole, s * 0.675f - br, s * 0.56f - s * 0.055f - br, br * 2, br * 2);
+                    g.FillEllipse(hole, s * 0.750f - br, s * 0.56f + s * 0.045f - br, br * 2, br * 2);
                 }
+            }
+
+            // 青色声波
+            using (var pen = new Pen(Color.FromArgb(255, 76, 194, 255), Math.Max(1.2f, s * 0.028f)))
+            {
+                pen.StartCap = LineCap.Round;
+                pen.EndCap = LineCap.Round;
+                float wx = s * 0.80f, wy = s * 0.28f;
+                float r2 = s * 0.105f;
+                g.DrawArc(pen, wx - r2, wy - r2, r2 * 2, r2 * 2, -50f, 100f);
+                if (s > 24)
+                {
+                    float r3 = s * 0.175f;
+                    g.DrawArc(pen, wx - r3, wy - r3, r3 * 2, r3 * 2, -50f, 100f);
+                }
+            }
+
+            // 屏蔽中：右下角橙色圆点角标
+            if (blocking)
+            {
+                float br = Math.Max(3.5f, s * 0.14f);
+                float dotX = s - br * 0.72f, dotY = s - br * 0.72f;
+                using (var brush = new SolidBrush(Color.FromArgb(255, 255, 168, 56)))
+                    g.FillEllipse(brush, dotX - br, dotY - br, br * 2, br * 2);
+                using (var pen = new Pen(Color.FromArgb(255, 24, 29, 39), Math.Max(1f, s * 0.03f)))
+                    g.DrawEllipse(pen, dotX - br, dotY - br, br * 2, br * 2);
             }
         }
 
