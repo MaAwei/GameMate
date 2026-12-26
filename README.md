@@ -82,7 +82,7 @@ GameMate 的「输入法保护」会在你进入 `ime-games.txt` 里的游戏时
 - 原理是 Windows 的输入语言按窗口/线程保存，所以不需要改任何系统输入法快捷键。
 - 默认列表只有 `Cyberpunk2077`。**需要聊天打中文的联机游戏（LOL、无畏契约）不要加进来**，否则聊天框会变成英文。
 - 修改 `ime-games.txt` 后约 5 秒自动生效。
-- 离开游戏时会把当前前台窗口也恢复到进游戏前的输入语言；万一出现异常，托盘右键 → `输入法保护 ▶` → `当前窗口切回中文` 可一键恢复。
+- 离开游戏时会向原游戏窗口请求恢复输入语言；如需手动切回中文，可使用托盘右键 → `输入法保护 ▶` → `当前窗口切回中文`。
 - 如果某个游戏忽略切换请求，日志里会出现 `did not accept EN layout` 警告。
 
 ## 日志能看出什么
@@ -104,7 +104,7 @@ FG pid=1234 proc=wegame title=[...]
 | `exitcode=0xC0000005` 等 | 游戏崩溃 |
 | `FG pid=.. proc=xxx` | 前台被 xxx 抢走 |
 | `[IME] GAME FOCUS ... -> IME LOCKED TO EN` | 游戏在前台，已把该窗口切成英文输入法 |
-| `[IME] GAME LOST FOCUS ... -> IME RESTORED` | 离开游戏，已恢复原来的输入法 |
+| `[IME] GAME LOST FOCUS ... -> IME RESTORE REQUESTED` | 离开游戏，已请求恢复原来的输入法 |
 | `[IME] WARN: ... did not accept EN layout` | 该游戏忽略了切换请求（需要换方案） |
 
 ## 新增功能（模块化）

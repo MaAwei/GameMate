@@ -96,7 +96,9 @@ namespace GameMate
 
         static void SetupFirstRun(Config cfg)
         {
-            cfg.Set("AutoStart", "1");
+            string startupError;
+            bool startupEnabled = Startup.Set(true, out startupError);
+            cfg.Set("AutoStart", startupEnabled ? "1" : "0");
             cfg.Set("ShowToast", "1");
 
             // 首次运行时把前三个播放设备绑定到 1/2/3 槽位，省去手动配置
@@ -107,8 +109,11 @@ namespace GameMate
                 cfg.Set("Slot" + (i + 1) + "Name", devices[i].Name);
             }
 
-            cfg.Save();
-            Startup.Set(true);
+            string saveError;
+            if (!cfg.Save(out saveError))
+                MessageBox.Show(saveError, "GameMate", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            if (!startupEnabled)
+                MessageBox.Show(startupError, "开机自启", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
 
         static void RunCommand(string[] args)
@@ -158,7 +163,7 @@ namespace GameMate
             catch { }
         }
 
-        static void Log(Exception ex)
+        internal static void Log(Exception ex)
         {
             if (ex == null) return;
             try

@@ -61,6 +61,7 @@ namespace GameMate
         string activeGame = "";
         IntPtr lockedHwnd = IntPtr.Zero;
         uint lockedThread;
+        uint lockedProcess;
         IntPtr originalHkl = IntPtr.Zero;
         int lastApplyTicks;
         int applyCount;
@@ -150,6 +151,7 @@ namespace GameMate
             if (!Monitor.TryEnter(stateLock)) return;
             try
             {
+                if (stopWatcher) return;
                 if (!enabled)
                 {
                     if (active) RestoreLocked();
@@ -171,13 +173,13 @@ namespace GameMate
                 {
                     if (!active)
                     {
-                        Lock(fg, tid, proc);
+                        Lock(fg, tid, pid, proc);
                     }
-                    else if (lockedThread != tid)
+                    else if (lockedThread != tid || lockedProcess != pid)
                     {
                         // 真正换了一个游戏（或换了线程）
                         RestoreLocked();
-                        Lock(fg, tid, proc);
+                        Lock(fg, tid, pid, proc);
                     }
                     else
                     {
@@ -212,10 +214,11 @@ namespace GameMate
             }
         }
 
-        void Lock(IntPtr hwnd, uint tid, string proc)
+        void Lock(IntPtr hwnd, uint tid, uint pid, string proc)
         {
             lockedHwnd = hwnd;
             lockedThread = tid;
+            lockedProcess = pid;
             activeGame = proc;
             originalHkl = GetKeyboardLayout(tid);
             active = true;
@@ -231,27 +234,18 @@ namespace GameMate
         {
             if (active && lockedHwnd != IntPtr.Zero && originalHkl != IntPtr.Zero)
             {
-                PostLayout(lockedHwnd, lockedThread, originalHkl);
-
-                // 切换输入语言可能会连带影响"当前激活"的语言：
-                // 离开游戏时如果前台已经是别的程序，也把它恢复到进游戏前的语言，
-                // 避免出现"退出游戏后别的窗口也变成英文、Shift 切不回来"。
-                IntPtr fg = GetForegroundWindow();
-                if (fg != IntPtr.Zero && fg != lockedHwnd)
+                if (BelongsToThread(lockedHwnd, lockedThread, lockedProcess))
                 {
-                    uint pid;
-                    uint fgTid = GetWindowThreadProcessId(fg, out pid);
-                    if (!IsGameProcess(ProcessName(pid)))
-                        PostLayout(fg, fgTid, originalHkl);
+                    PostLayout(lockedHwnd, lockedThread, lockedProcess, originalHkl);
+                    Log("GAME LOST FOCUS (" + activeGame + ") -> IME RESTORE REQUESTED " + Hex(originalHkl));
                 }
-
-                Log("GAME LOST FOCUS (" + activeGame + ") -> IME RESTORED " + Hex(originalHkl));
             }
 
             active = false;
             activeGame = "";
             lockedHwnd = IntPtr.Zero;
             lockedThread = 0;
+            lockedProcess = 0;
             originalHkl = IntPtr.Zero;
         }
 
@@ -270,7 +264,7 @@ namespace GameMate
                 return;
             }
 
-            PostLayout(hwnd, tid, en);
+            PostLayout(hwnd, tid, lockedProcess, en);
         }
 
         /// <summary>手动把当前前台窗口切成指定输入语言（菜单里的应急/测试用）。</summary>
@@ -284,7 +278,7 @@ namespace GameMate
             IntPtr hkl = LoadKeyboardLayout(klid, 0);
             if (hkl == IntPtr.Zero) return;
 
-            PostLayout(fg, tid, hkl);
+            PostLayout(fg, tid, pid, hkl);
             Log(tag + " pid=" + pid + " proc=" + ProcessName(pid) + " -> " + Hex(hkl));
         }
 
@@ -293,25 +287,31 @@ namespace GameMate
         /// 依次发给前台窗口、根窗口、根属主窗口，以及该线程的所有顶层窗口，
         /// 尽量适配不同游戏对消息的处理方式。
         /// </summary>
-        void PostLayout(IntPtr hwnd, uint tid, IntPtr hkl)
+        static bool BelongsToThread(IntPtr hwnd, uint tid, uint pid)
         {
-            if (hkl == IntPtr.Zero) return;
+            uint windowPid;
+            return tid != 0 && GetWindowThreadProcessId(hwnd, out windowPid) == tid && windowPid == pid;
+        }
+
+        void PostLayout(IntPtr hwnd, uint tid, uint pid, IntPtr hkl)
+        {
+            if (hkl == IntPtr.Zero || !BelongsToThread(hwnd, tid, pid)) return;
 
             PostMessage(hwnd, WM_INPUTLANGCHANGEREQUEST, IntPtr.Zero, hkl);
 
             IntPtr root = GetAncestor(hwnd, GA_ROOT);
-            if (root != IntPtr.Zero && root != hwnd)
+            if (root != IntPtr.Zero && root != hwnd && BelongsToThread(root, tid, pid))
                 PostMessage(root, WM_INPUTLANGCHANGEREQUEST, IntPtr.Zero, hkl);
 
             IntPtr owner = GetAncestor(hwnd, GA_ROOTOWNER);
-            if (owner != IntPtr.Zero && owner != hwnd && owner != root)
+            if (owner != IntPtr.Zero && owner != hwnd && owner != root && BelongsToThread(owner, tid, pid))
                 PostMessage(owner, WM_INPUTLANGCHANGEREQUEST, IntPtr.Zero, hkl);
 
             IntPtr capturedRoot = root;
             IntPtr capturedOwner = owner;
             EnumThreadWindows(tid, delegate(IntPtr w, IntPtr l)
             {
-                if (w != hwnd && w != capturedRoot && w != capturedOwner)
+                if (w != hwnd && w != capturedRoot && w != capturedOwner && BelongsToThread(w, tid, pid))
                     PostMessage(w, WM_INPUTLANGCHANGEREQUEST, IntPtr.Zero, hkl);
                 return true;
             }, IntPtr.Zero);

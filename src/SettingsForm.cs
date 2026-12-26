@@ -427,6 +427,15 @@ namespace GameMate
                 }
             }
 
+            bool previousAutoStart = _cfg.GetBool("AutoStart", true);
+            bool autoStartChanged = _chkAuto.Checked != previousAutoStart;
+            string error;
+            if (autoStartChanged && !Startup.Set(_chkAuto.Checked, out error))
+            {
+                MessageBox.Show(this, error, "开机自启", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
             for (int i = 0; i < 3; i++)
             {
                 string id = "";
@@ -458,9 +467,16 @@ namespace GameMate
             if (opacityIndex >= 0 && opacityIndex < Config.OpacityPresets.Length)
                 _cfg.SetOpacity(Config.OpacityPresets[opacityIndex] / 100f);
 
-            _cfg.Save();
+            if (!_cfg.Save(out error))
+            {
+                _cfg.Load();
+                string rollbackError;
+                if (autoStartChanged && !Startup.Set(previousAutoStart, out rollbackError))
+                    error += Environment.NewLine + "恢复开机自启设置时出错。" + rollbackError;
+                MessageBox.Show(this, error, "保存设置", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
 
-            Startup.Set(_chkAuto.Checked);
             _widget.ApplyConfig();
 
             DialogResult = DialogResult.OK;

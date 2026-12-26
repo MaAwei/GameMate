@@ -110,42 +110,36 @@ namespace GameMate
 
         public bool Exists
         {
-            get { return File.Exists(FilePath); }
+            get { return File.Exists(FilePath) || File.Exists(FilePath + ".bak"); }
         }
 
         public void Load()
         {
             _values.Clear();
-            ReadInto(_values, FilePath);
+            TryLoad(FilePath);
 
             // 兜底：主文件读不出内容时，尝试备份
             if (_values.Count == 0)
-                ReadInto(_values, FilePath + ".bak");
+                TryLoad(FilePath + ".bak");
+        }
 
-            // 读到了有效配置就顺手备份一份
-            if (_values.Count > 0 && File.Exists(FilePath))
-            {
-                try { File.Copy(FilePath, FilePath + ".bak", true); }
-                catch { }
-            }
+        void TryLoad(string path)
+        {
+            try { ReadInto(_values, path); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
         }
 
         static void ReadInto(Dictionary<string, string> target, string path)
         {
-            try
+            if (!File.Exists(path)) return;
+            foreach (string raw in File.ReadAllLines(path, Encoding.UTF8))
             {
-                if (!File.Exists(path)) return;
-                foreach (string raw in File.ReadAllLines(path, Encoding.UTF8))
-                {
-                    string line = raw.Trim();
-                    if (line.Length == 0 || line[0] == '#' || line[0] == '[') continue;
-                    int idx = line.IndexOf('=');
-                    if (idx <= 0) continue;
-                    target[line.Substring(0, idx).Trim()] = line.Substring(idx + 1).Trim();
-                }
-            }
-            catch
-            {
+                string line = raw.Trim();
+                if (line.Length == 0 || line[0] == '#' || line[0] == '[') continue;
+                int idx = line.IndexOf('=');
+                if (idx <= 0) continue;
+                target[line.Substring(0, idx).Trim()] = line.Substring(idx + 1).Trim();
             }
         }
 
@@ -175,34 +169,56 @@ namespace GameMate
             _values[key] = value ?? "";
         }
 
-        public void Save()
+        public bool Save()
         {
+            string error;
+            if (Save(out error)) return true;
+            Program.Log(new IOException(error));
+            return false;
+        }
+
+        public bool Save(out string error)
+        {
+            string temporary = null;
+            error = null;
             try
             {
                 Directory.CreateDirectory(Dir);
 
-                // 先读回磁盘上已有的键再合并，避免内存未完整加载时把配置覆盖掉
+                bool exists = File.Exists(FilePath);
                 var merged = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                if (File.Exists(FilePath))
+                ReadInto(merged, FilePath);
+                bool keepPrevious = merged.Count > 0;
+                if (!keepPrevious)
                 {
-                    foreach (string raw in File.ReadAllLines(FilePath, Encoding.UTF8))
-                    {
-                        string line = raw.Trim();
-                        if (line.Length == 0 || line[0] == '#' || line[0] == '[') continue;
-                        int i = line.IndexOf('=');
-                        if (i <= 0) continue;
-                        merged[line.Substring(0, i).Trim()] = line.Substring(i + 1).Trim();
-                    }
+                    ReadInto(merged, FilePath + ".bak");
                 }
                 foreach (var kv in _values) merged[kv.Key] = kv.Value;
 
                 var sb = new StringBuilder();
                 foreach (var kv in merged)
                     sb.AppendLine(kv.Key + "=" + kv.Value);
-                File.WriteAllText(FilePath, sb.ToString(), new UTF8Encoding(false));
+                temporary = Path.Combine(Dir, "config-" + Guid.NewGuid().ToString("N") + ".tmp");
+                File.WriteAllText(temporary, sb.ToString(), new UTF8Encoding(false));
+                if (exists)
+                    File.Replace(temporary, FilePath, keepPrevious ? FilePath + ".bak" : null);
+                else
+                    File.Move(temporary, FilePath);
+                return true;
             }
-            catch
+            catch (Exception ex)
             {
+                error = "保存配置失败：" + ex.Message;
+                return false;
+            }
+            finally
+            {
+                if (temporary != null)
+                {
+                    try { File.Delete(temporary); }
+                    catch (IOException) { }
+                    catch (UnauthorizedAccessException) { }
+                }
             }
         }
 
@@ -251,36 +267,31 @@ namespace GameMate
     {
         const string TaskName = "GameMate";
 
-        static string RunSchtasks(string args)
+        public static bool Set(bool enabled, out string error)
         {
+            error = null;
             try
             {
-                var psi = new System.Diagnostics.ProcessStartInfo("schtasks.exe", args);
+                string tool = Path.Combine(Environment.SystemDirectory, "schtasks.exe");
+                string args = "/change /tn " + TaskName + (enabled ? " /enable" : " /disable");
+                var psi = new System.Diagnostics.ProcessStartInfo(tool, args);
                 psi.UseShellExecute = false;
-                psi.RedirectStandardOutput = true;
-                psi.RedirectStandardError = true;
                 psi.CreateNoWindow = true;
                 using (var p = System.Diagnostics.Process.Start(psi))
                 {
-                    string output = p.StandardOutput.ReadToEnd() + p.StandardError.ReadToEnd();
-                    p.WaitForExit(5000);
-                    return output;
+                    if (!p.WaitForExit(5000))
+                    {
+                        try { p.Kill(); } catch (InvalidOperationException) { }
+                        error = "更新 GameMate 计划任务超时。";
+                        return false;
+                    }
+                    if (p.ExitCode == 0) return true;
+                    error = "更新 GameMate 计划任务失败（退出码 " + p.ExitCode
+                        + "）。请检查任务是否存在，以及当前账户是否有权修改它。";
                 }
             }
-            catch { return ""; }
-        }
-
-        // 由计划任务（最高权限）负责开机自启，避免写入 HKCU Run 产生非提权实例
-        public static void Set(bool enabled)
-        {
-            RunSchtasks("/change /tn " + TaskName + " " + (enabled ? "/enable" : "/disable"));
-        }
-
-        public static bool IsEnabled()
-        {
-            string o = RunSchtasks("/query /tn " + TaskName + "/xml");
-            if (o.IndexOf("<Task", StringComparison.OrdinalIgnoreCase) < 0) return false;
-            return o.IndexOf("<Enabled>false</Enabled>", StringComparison.OrdinalIgnoreCase) < 0;
+            catch (Exception ex) { error = "更新 GameMate 计划任务失败：" + ex.Message; }
+            return false;
         }
     }
 }
